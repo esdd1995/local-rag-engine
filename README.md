@@ -71,9 +71,24 @@ rag-engine serve                  # HTTP API on :8000 for the chat UI
 
 The first ingest downloads the embedding model (about 80 MB). After that it works offline.
 
-Good questions for the demo data: *How many vacation days do I get?*, *Do I need a
-doctor's note when I'm sick?*, *Can I work from another country?*, *What is the hotel
-limit in London?* And one it should refuse: *What is the capital of France?*
+### Demo data
+
+`data/` comes with a small HR handbook for **Tallowmere Systems**, a company that
+doesn't exist. I wanted documents that look like the real thing (headings, tables,
+multi-page PDFs, a spreadsheet with several sheets) without publishing anyone's actual
+policies. Seven files: time off and vacation, sick leave, travel and expenses (Word),
+remote work, parental leave, code of conduct (PDF), and a workbook with holidays,
+leave types and expense limits (Excel).
+
+Questions that show it off:
+
+| Ask | What you should see |
+|---|---|
+| How many vacation days do I get? | 25, rising with years of service, cited to the vacation policy |
+| Do I need a doctor's note when I'm sick? | After 3 consecutive days, plus the 9:00 reporting rule as a second source |
+| Can I work from another country? | Up to 20 working days, from the remote work PDF |
+| What is the hotel limit in London? | 200 EUR, from both the Word policy and the Excel sheet |
+| What is the capital of France? | Nothing passes the threshold, so the model is never asked |
 
 Settings are environment variables (see [`.env.example`](.env.example)); a `.env`
 file in the working folder is picked up too. CLI flags `--max-distance` and `--top-k`
@@ -97,7 +112,7 @@ Interactive docs at `http://localhost:8000/docs`.
 **Chunk by structure, not by character count.** Fixed 500-character windows with
 overlap are the default in most tutorials. They cut sentences in half and glue the end
 of one section to the start of the next. Here a chunk never crosses a heading, page or
-sheet, and starts with a breadcrumb like `[handbook.docx > Leave > Sick leave]`. That
+sheet, and starts with a breadcrumb like `[Tallowmere_Sick_Leave_Policy.docx > Doctor's note]`. That
 breadcrumb is embedded with the text, so even a short chunk carries its topic.
 
 **No overlap, links instead.** Rather than duplicating text across chunks, each chunk
@@ -119,7 +134,10 @@ or 0.7. `rag-engine search` prints the distances so you can see where the line s
 read exactly what goes over the wire. The cost is that swapping in another provider
 means writing another small client, which I think is a fair trade for a learning project.
 
-**What it doesn't do (yet):** no OCR, so scanned PDFs come back empty. No hybrid
+**What it doesn't do (yet):** PDFs are chunked per page, not per heading, so a page
+that covers three topics becomes one blurry chunk. In the demo data, *"How long is
+partner leave?"* misses the parental leave PDF for exactly that reason. No OCR, so
+scanned PDFs come back empty. No hybrid
 (BM25 + vector) search, so exact codes and IDs can be missed. No re-ranker. No
 conversation memory: every question is answered on its own. The small embedding model
 is fast but English-centric.
