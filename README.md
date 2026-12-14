@@ -46,7 +46,7 @@ flowchart LR
 | Chunking | Structure-aware chunking (headings, paragraphs, sentences, rows) instead of fixed windows; contextual breadcrumb on every chunk; linked chunks | `chunking.py` |
 | Embeddings | Sentence-transformer `all-MiniLM-L6-v2`, 384 dims | `embeddings.py` |
 | Vector store | ChromaDB, persistent, cosine distance, idempotent upserts | `vector_store.py` |
-| Retrieval | Dense similarity search, relevance threshold, small-to-big context expansion | `retriever.py` |
+| Retrieval | Dense similarity search, relevance threshold, small-to-big context expansion, merging of overlapping hits and duplicate removal | `retriever.py` |
 | Generation | Grounded prompting with inline citations and an explicit refusal path | `prompts.py`, `llm.py` |
 | Serving | FastAPI service and a CLI over the same pipeline | `api.py`, `cli.py` |
 
@@ -97,7 +97,10 @@ breadcrumb is embedded with the text, so even a short chunk carries its topic.
 **No overlap, links instead.** Rather than duplicating text across chunks, each chunk
 stores `prev_id` / `next_id`. At query time the retriever pulls in the neighbours of a
 hit, but only from the same section. You get the surrounding context without
-paying for it in the index.
+paying for it in the index. The catch I hit early: two neighbouring chunks often both
+match, and their expanded windows are the same passage, so the answer cited `[1]` and
+`[2]` for identical text. Overlapping windows are now merged into one source, and text
+already used by an earlier source (a footer repeated on every page, say) is dropped.
 
 **A distance cutoff, because top-k always returns k.** Ask a vector store about the
 capital of France and it will still hand back the five least-bad chunks. The cutoff

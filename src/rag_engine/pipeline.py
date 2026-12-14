@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from .chunking import strip_breadcrumb
 from .prompts import SYSTEM_PROMPT, build_user_prompt
-from .retriever import Hit, build_context, search
+from .retriever import Hit, Source, build_context, merge_hits, search
 
 # (model, system, user, on_token) -> answer. OllamaClient.chat fits; tests pass a fake.
 ChatFn = Callable[..., str]
@@ -17,17 +17,16 @@ ChatFn = Callable[..., str]
 class Answer:
     text: str | None                    # None = nothing relevant, so the LLM was not called
     model: str
-    sources: list[Hit] = field(default_factory=list)
+    sources: list[Source] = field(default_factory=list)
     rejected: list[Hit] = field(default_factory=list)
-    passages: dict[str, list[str]] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """The JSON shape returned by POST /api/ask."""
-        def describe(hit: Hit, number: int | None = None) -> dict:
-            info = {"number": number, "source": hit.metadata["source"],
-                    "section": hit.metadata["section"], "distance": round(hit.distance, 3)}
-            if number is not None:
-                info["text"] = "\n".join(strip_breadcrumb(t) for t in self.passages.get(hit.id, []))
+        def describe(item: Hit | Source, number: int | None = None) -> dict:
+            info = {"number": number, "source": item.metadata["source"],
+                    "section": item.metadata["section"], "distance": round(item.distance, 3)}
+            if isinstance(item, Source):
+                info["text"] = "\n".join(strip_breadcrumb(t) for _, t in item.chunks)
             return info
 
         return {
@@ -45,6 +44,7 @@ def answer_question(collection, question: str, model: str, chat: ChatFn, *,
     relevant, rejected = search(collection, question, top_k, max_distance)
     if not relevant:
         return Answer(None, model, [], rejected)
-    context, passages = build_context(collection, relevant)
-    text = chat(model, SYSTEM_PROMPT, build_user_prompt(question, context), on_token=on_token)
-    return Answer(text, model, relevant, rejected, passages)
+    sources = merge_hits(collection, relevant)
+    prompt = build_user_prompt(question, build_context(sources))
+    text = chat(model, SYSTEM_PROMPT, prompt, on_token=on_token)
+    return Answer(text, model, sources, rejected)

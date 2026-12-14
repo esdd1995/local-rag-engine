@@ -18,7 +18,7 @@ from .config import Settings, get_settings
 from .document_loaders import load_directory
 from .llm import LLMError, OllamaClient
 from .pipeline import answer_question
-from .retriever import expand_with_neighbors, search
+from .retriever import merge_hits, search
 from .vector_store import index_documents, open_collection
 
 
@@ -36,10 +36,12 @@ def cmd_ingest(cfg: Settings, args) -> None:
 def cmd_search(cfg: Settings, args) -> None:
     collection = open_collection(cfg)
     relevant, rejected = search(collection, args.query, cfg.top_k, cfg.max_distance)
-    for rank, hit in enumerate(relevant, start=1):
-        print(f"\n#{rank}  {hit.location}  distance={hit.distance:.3f}")
-        for id_, text in expand_with_neighbors(collection, hit):
-            marker = ">>" if id_ == hit.id else "  "
+    for rank, source in enumerate(merge_hits(collection, relevant), start=1):
+        hit_ids = {h.id for h in source.hits}
+        print(f"\n#{rank}  {source.location}  distance={source.distance:.3f}"
+              + (f"  ({len(source.hits)} hits merged)" if len(source.hits) > 1 else ""))
+        for id_, text in source.chunks:
+            marker = ">>" if id_ in hit_ids else "  "         # >> = an actual hit, else a neighbour
             for line in text.split("\n"):
                 print(f"   {marker} {line}")
     for hit in rejected:
@@ -82,8 +84,8 @@ def cmd_chat(cfg: Settings, args) -> None:
                 print(f"Closest: {closest.location} (distance {closest.distance:.3f})")
             continue
         print("\n\nSources:")
-        for number, hit in enumerate(answer.sources, start=1):
-            print(f"  [{number}] {hit.location}  (distance {hit.distance:.3f})")
+        for number, source in enumerate(answer.sources, start=1):
+            print(f"  [{number}] {source.location}  (distance {source.distance:.3f})")
 
 
 def cmd_serve(cfg: Settings, args) -> None:

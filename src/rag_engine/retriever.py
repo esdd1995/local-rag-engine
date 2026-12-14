@@ -6,12 +6,17 @@
    without a cutoff the LLM would be handed noise.
 3. Context expansion ("small-to-big"): each kept hit is widened with its
    previous and next chunk from the same section, following the links the
-   chunker stored. Neighbours shared by two hits are sent once.
+   chunker stored.
+4. Merge and deduplicate: hits whose windows overlap (typically neighbouring
+   chunks of the same passage) become ONE source, and chunk text that
+   already appeared in an earlier source is not repeated. So every [n] the
+   model can cite is a distinct piece of evidence.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -25,6 +30,30 @@ class Hit:
         """Human-readable location, e.g. 'report.pdf > page 3'."""
         section = self.metadata.get("section")
         return f"{self.metadata['source']} > {section}" if section else self.metadata["source"]
+
+
+@dataclass
+class Source:
+    """One citable piece of evidence: one or more merged hits and their window."""
+
+    hits: list[Hit]                                   # best (closest) first
+    chunks: list[tuple[str, str]] = field(default_factory=list)   # (id, text), reading order
+
+    @property
+    def best(self) -> Hit:
+        return self.hits[0]
+
+    @property
+    def distance(self) -> float:
+        return self.best.distance
+
+    @property
+    def location(self) -> str:
+        return self.best.location
+
+    @property
+    def metadata(self) -> dict:
+        return self.best.metadata
 
 
 def search(collection, query: str, top_k: int, max_distance: float) -> tuple[list[Hit], list[Hit]]:
@@ -49,18 +78,57 @@ def expand_with_neighbors(collection, hit: Hit) -> list[tuple[str, str]]:
     return [(id_, text) for _, id_, text in rows]
 
 
-def build_context(collection, hits: list[Hit]) -> tuple[str, dict[str, list[str]]]:
-    """Numbered context blocks for the prompt, plus each hit's expanded window.
+def _fingerprint(text: str) -> str:
+    """Chunk body without its breadcrumb, lower-cased, whitespace collapsed.
+    Two chunks with the same fingerprint say the same thing (e.g. a footer
+    or disclaimer repeated on every page)."""
+    first, _, rest = text.partition("\n")
+    body = rest if first.startswith("[") and rest else text
+    return re.sub(r"\s+", " ", body).strip().lower()
 
-    Returns (context, passages): passages maps hit id -> the chunk texts of
-    its window (hit + neighbours), used for citation previews.
+
+def _chunk_order(chunk_id: str) -> int:
+    return int(chunk_id.rsplit("#", 1)[1])
+
+
+def merge_hits(collection, hits: list[Hit]) -> list[Source]:
+    """Group hits into distinct sources (ordered by best distance).
+
+    * Hits whose expanded windows share a chunk are merged into one source,
+      with the union of their windows, so overlapping passages aren't cited twice.
+    * A chunk whose text was already used by an earlier source is dropped;
+      a source left with nothing new is dropped entirely.
     """
-    blocks, passages, seen = [], {}, set()
-    for number, hit in enumerate(hits, start=1):
-        window = expand_with_neighbors(collection, hit)
-        passages[hit.id] = [text for _, text in window]
-        fresh = [text for id_, text in window if id_ not in seen]
-        seen.update(id_ for id_, _ in window)
-        if fresh:
-            blocks.append(f"[{number}] {hit.location}\n" + "\n".join(fresh))
-    return "\n\n".join(blocks), passages
+    sources: list[Source] = []
+    windows: list[dict[str, str]] = []                # parallel to sources: id -> text
+    for hit in sorted(hits, key=lambda h: h.distance):
+        window = dict(expand_with_neighbors(collection, hit))
+        for source, ids in zip(sources, windows):
+            if ids.keys() & window.keys():
+                source.hits.append(hit)
+                ids.update(window)
+                break
+        else:
+            sources.append(Source([hit]))
+            windows.append(window)
+
+    seen_ids, seen_text, distinct = set(), set(), []
+    for source, ids in zip(sources, windows):
+        for id_ in sorted(ids, key=_chunk_order):
+            fp = _fingerprint(ids[id_])
+            if id_ in seen_ids or fp in seen_text:
+                continue
+            seen_ids.add(id_)
+            seen_text.add(fp)
+            source.chunks.append((id_, ids[id_]))
+        if source.chunks:
+            distinct.append(source)
+    return distinct
+
+
+def build_context(sources: list[Source]) -> str:
+    """Numbered context blocks for the prompt; [n] matches the n-th source."""
+    return "\n\n".join(
+        f"[{number}] {source.location}\n" + "\n".join(text for _, text in source.chunks)
+        for number, source in enumerate(sources, start=1)
+    )
