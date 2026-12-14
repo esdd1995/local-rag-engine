@@ -1,6 +1,6 @@
 """Command line:  rag-engine ingest | search | chat | serve
 
-    rag-engine ingest [FOLDER]        load, chunk, embed and store (default: $RAG_DOCS_DIR)
+    rag-engine ingest [FOLDER] [--reset]  load, chunk, embed and store (default: $RAG_DOCS_DIR)
     rag-engine search "question"      show what retrieval finds, no LLM involved
     rag-engine chat [--model NAME]    interactive Q&A in the terminal
     rag-engine serve [--port 8000]    start the HTTP API for the chat UI
@@ -19,7 +19,7 @@ from .document_loaders import load_directory
 from .llm import LLMError, OllamaClient
 from .pipeline import answer_question
 from .retriever import merge_hits, search
-from .vector_store import index_documents, open_collection
+from .vector_store import index_documents, open_collection, reset_collection
 
 
 def cmd_ingest(cfg: Settings, args) -> None:
@@ -28,6 +28,9 @@ def cmd_ingest(cfg: Settings, args) -> None:
         sys.exit(f"No such folder: {folder}. Put your .docx/.xlsx/.pdf files there.")
     documents = load_directory(folder)
     collection = open_collection(cfg)
+    if args.reset:
+        reset_collection(collection)
+        print("Cleared the index.")
     stored = index_documents(collection, documents, cfg.chunk_size)
     print(f"Loaded {len(documents)} document part(s) from {folder}")
     print(f"Indexed {stored} chunk(s). The collection now holds {collection.count()}.")
@@ -102,6 +105,8 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("ingest", help="index a folder of documents")
     p.add_argument("folder", nargs="?")
+    p.add_argument("--reset", action="store_true",
+                   help="empty the index first (use after deleting or renaming files)")
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("search", help="retrieval only, no LLM")

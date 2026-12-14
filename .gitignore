@@ -11,9 +11,11 @@ dist/
 # The vector store is rebuilt from your documents: never commit it
 chroma_db/
 
-# Your own documents stay on your machine
+# Your own documents stay on your machine.
+# The fictional Tallowmere Systems handbook ships as demo data.
 data/*
 !data/.gitkeep
+!data/Tallowmere_*
 
 # Local settings
 .env

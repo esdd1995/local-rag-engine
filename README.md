@@ -60,14 +60,20 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
 pip install -e ".[dev]"
 
-# put your .docx / .xlsx / .pdf files in ./data, then:
+# ./data ships with a demo handbook for a fictional company, Tallowmere Systems.
+# Add or swap in your own .docx / .xlsx / .pdf files, then:
 rag-engine ingest                 # or: rag-engine ingest C:\path\to\folder
+rag-engine ingest --reset         # after deleting or renaming files
 rag-engine search "sick leave"    # retrieval only, shows distances, no LLM
 rag-engine chat                   # ask questions in the terminal
 rag-engine serve                  # HTTP API on :8000 for the chat UI
 ```
 
 The first ingest downloads the embedding model (about 80 MB). After that it works offline.
+
+Good questions for the demo data: *How many vacation days do I get?*, *Do I need a
+doctor's note when I'm sick?*, *Can I work from another country?*, *What is the hotel
+limit in London?* And one it should refuse: *What is the capital of France?*
 
 Settings are environment variables (see [`.env.example`](.env.example)); a `.env`
 file in the working folder is picked up too. CLI flags `--max-distance` and `--top-k`

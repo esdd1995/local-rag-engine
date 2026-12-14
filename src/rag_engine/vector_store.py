@@ -38,6 +38,14 @@ def index_documents(collection, documents: list[Document], chunk_size: int) -> i
     return len(chunks)
 
 
+def reset_collection(collection) -> None:
+    """Remove every chunk. Needed when files were deleted or renamed, because
+    index_documents only replaces chunks of the files it is given."""
+    ids = collection.get(include=[])["ids"]
+    if ids:
+        collection.delete(ids=ids)
+
+
 def get_section(collection, source: str, section: str) -> list[str]:
     """Every chunk of one section of one file, in reading order."""
     found = collection.get(where={"$and": [{"source": source}, {"section": section}]})
