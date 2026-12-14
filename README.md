@@ -9,7 +9,7 @@ Point it at a folder of Word, Excel and PDF files, and ask questions. Answers co
 back with numbered citations to the exact file, section and page they came from.
 No API keys, no cloud, no documents leaving the laptop.
 
-The chat front end lives in its own repo: **[rag-chat-ui](../rag-chat-ui)**.
+The chat front end lives in its own repo: **[rag-chat-ui](https://github.com/esdd1995/rag-chat-ui)**.
 
 ## Why I built this
 
