@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# The vector store is rebuilt from your documents: never commit it
+chroma_db/
+
+# Your own documents stay on your machine
+data/*
+!data/.gitkeep
+
+# Local settings
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
